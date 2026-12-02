@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="v86 WebAssembly 仮想マシン起動テストページ">
+  <meta name="theme-color" content="#111111">
+  <meta property="og:title" content="v86 Wasm 起動テスト">
+  <meta property="og:image" content="https://kakaomames.github.io/rei/logo.png">
+  <link rel="icon" href="https://kakaomames.github.io/rei/logo.png">
+  <title>v86 Wasm 起動テスト</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #111111;
+      color: #eeeeee;
+      font-family: monospace;
+    }
+    #screen_container {
+      border: 1px solid #444444;
+      background: #000000;
+      display: inline-block;
+      margin-bottom: 12px;
+    }
+    #screen_container canvas {
+      display: block;
+    }
+    #log {
+      background: #1a1a1a;
+      border: 1px solid #333333;
+      padding: 10px;
+      max-height: 240px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <h1>🚀 v86 Wasm 起動テスト</h1>
+
+  <div id="screen_container">
+    <div style="white-space: pre; font: 14px monospace; line-height: 14px;"></div>
+    <canvas style="display: none;"></canvas>
+  </div>
+
+  <div id="log"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/v86@latest/build/libv86.js"></script>
+  <script>
+    let prevStatus = "";
+
+    function missionLog(tag, msg) {
+      const time = new Date().toISOString().slice(11, 23);
+      const line = `[${time}] [${tag}] ${msg}`;
+      console.log(line);
+      const logEl = document.getElementById("log");
+      if (logEl) {
+        logEl.textContent += line + "\n";
+        logEl.scrollTop = logEl.scrollHeight;
+      }
+    }
+
+    function setStatus(nextStatus) {
+      if (nextStatus !== prevStatus) {
+        missionLog("STATUS", `${prevStatus || "(none)"} -> ${nextStatus}`);
+        prevStatus = nextStatus;
+      }
+    }
+
+    window.addEventListener("load", () => {
+      missionLog("INIT", "ページ読み込み完了、V86Starter 初期化開始！");
+
+      if (typeof V86Starter === "undefined") {
+        setStatus("ERROR: V86Starter 未定義");
+        missionLog("ERROR", "libv86.js が読み込めませんでした。");
+        return;
+      }
+
+      setStatus("LOADING_ASSETS");
+
+      const emulator = new V86Starter({
+        wasm_path: "https://cdn.jsdelivr.net/npm/v86@latest/build/v86.wasm",
+        memory_size: 32 * 1024 * 1024,
+        vga_memory_size: 2 * 1024 * 1024,
+        screen_container: document.getElementById("screen_container"),
+        bios: {
+          url: "https://cdn.jsdelivr.net/npm/v86@latest/bios/seabios.bin",
+        },
+        vga_bios: {
+          url: "https://cdn.jsdelivr.net/npm/v86@latest/bios/vgabios.bin",
+        },
+        autostart: true,
+      });
+
+      emulator.addListener("emulator-loaded", () => {
+        setStatus("EMULATOR_LOADED");
+        missionLog("EVENT", "v86.wasm とエミュレータコアのロード完了！");
+      });
+
+      emulator.addListener("emulator-ready", () => {
+        setStatus("EMULATOR_READY");
+        missionLog("EVENT", "エミュレータ起動準備完了！BIOS / 起動処理チェック中...");
+      });
+
+      emulator.addListener("serial0-output-char", (chr) => {
+        missionLog("SERIAL0", `char=${JSON.stringify(chr)}`);
+      });
+    });
+  </script>
+</body>
+</html>
