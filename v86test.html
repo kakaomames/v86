@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="v86 0.5.494 軽量ディスクイメージ起動確認ページ">
+  <meta name="description" content="v86 GitHub raw BIOS 起動テストページ">
   <meta name="theme-color" content="#111111">
-  <meta property="og:title" content="v86 軽量イメージ起動確認">
+  <meta property="og:title" content="v86 GitHub raw BIOS 起動テスト">
   <meta property="og:image" content="https://kakaomames.github.io/rei/logo.png">
   <link rel="icon" href="https://kakaomames.github.io/rei/logo.png">
-  <title>v86 軽量イメージ起動確認</title>
+  <title>v86 GitHub raw BIOS 起動テスト</title>
   <style>
     body {
       margin: 0;
@@ -23,6 +23,14 @@
       gap: 8px;
       margin-bottom: 12px;
       align-items: center;
+    }
+    input[type="text"] {
+      background: #222222;
+      color: #ffffff;
+      border: 1px solid #555555;
+      padding: 6px 8px;
+      font-family: monospace;
+      min-width: 280px;
     }
     button {
       background: #252525;
@@ -50,7 +58,7 @@
       background: #1a1a1a;
       border: 1px solid #333333;
       padding: 10px;
-      max-height: 240px;
+      max-height: 260px;
       overflow-y: auto;
       white-space: pre-wrap;
       font-size: 12px;
@@ -58,12 +66,15 @@
   </style>
 </head>
 <body>
-  <h1>🚀 v86 0.5.494 軽量イメージ起動テスト</h1>
+  <h1>🚀 v86 GitHub raw BIOS 起動テスト</h1>
 
   <div class="toolbar">
-    <button id="btnFreeDos" type="button">💾 FreeDOS (freedos722.img) 起動</button>
-    <button id="btnWin101" type="button">🪟 Windows 1.01 (windows101.img) 起動</button>
-    <button id="btnKolibri" type="button">🐦 KolibriOS (kolibri.img) 起動</button>
+    <label>
+      イメージ URL (fda/hda):
+      <input id="imgUrl" type="text" value="./images/freedos722.img">
+    </label>
+    <button id="btnStartCustom" type="button">💾 指定イメージで起動</button>
+    <button id="btnBootNoDisk" type="button">⚡ ディスクなしで BIOS 起動テスト</button>
   </div>
 
   <div id="screen_container">
@@ -80,11 +91,8 @@
 
     const ASSETS = {
       wasm: "https://cdn.jsdelivr.net/npm/v86@0.5.494/build/v86.wasm",
-      bios: "https://cdn.jsdelivr.net/npm/v86@0.5.494/bios/seabios.bin",
-      vgaBios: "https://cdn.jsdelivr.net/npm/v86@0.5.494/bios/vgabios.bin",
-      freedos: "https://i.copy.sh/freedos722.img",
-      win101: "https://i.copy.sh/windows101.img",
-      kolibri: "https://i.copy.sh/kolibri.img",
+      bios: "https://github.com/copy/v86/raw/refs/heads/master/bios/seabios.bin",
+      vgaBios: "https://github.com/copy/v86/raw/refs/heads/master/bios/vgabios.bin",
     };
 
     function missionLog(tag, msg) {
@@ -115,8 +123,8 @@
 
     async function probeUrl(label, url) {
       try {
-        const res = await fetch(url, { method: "HEAD" });
-        missionLog("PROBE", `${label}: HTTP ${res.status} (${url})`);
+        const res = await fetch(url, { redirect: "follow" });
+        missionLog("PROBE", `${label}: HTTP ${res.status} ok=${res.ok} url=${res.url}`);
         return res.ok;
       } catch (err) {
         missionLog("PROBE_ERR", `${label}: ${err} (${url})`);
@@ -124,7 +132,7 @@
       }
     }
 
-    async function bootImage(label, imageUrl) {
+    async function bootVm(label, imageUrl) {
       if (typeof V86 === "undefined") {
         setStatus("ERROR_NO_V86");
         missionLog("ERROR", "V86 が定義されていません。");
@@ -137,27 +145,36 @@
       }
 
       setStatus(`PROBING_${label}`);
-      await Promise.all([
+      const probes = [
         probeUrl("wasm", ASSETS.wasm),
         probeUrl("bios", ASSETS.bios),
         probeUrl("vga_bios", ASSETS.vgaBios),
-        probeUrl(label, imageUrl),
-      ]);
+      ];
+      if (imageUrl) {
+        probes.push(probeUrl("image", imageUrl));
+      }
+      await Promise.all(probes);
 
       setStatus(`BOOTING_${label}`);
-      missionLog("BOOT", `${label} の起動処理を開始: ${imageUrl}`);
+      missionLog("BOOT", `${label} の起動処理を開始: image=${imageUrl || "(none)"}`);
 
       try {
-        emulator = new V86({
+        const opts = {
           wasm_path: ASSETS.wasm,
           memory_size: 64 * 1024 * 1024,
           vga_memory_size: 4 * 1024 * 1024,
           screen_container: document.getElementById("screen_container"),
           bios: { url: ASSETS.bios },
           vga_bios: { url: ASSETS.vgaBios },
-          fda: { url: imageUrl },
           autostart: true,
-        });
+        };
+
+        if (imageUrl) {
+          opts.fda = { url: imageUrl };
+        }
+
+        emulator = new V86(opts);
+        missionLog("INFO", "new V86(opts) 呼び出し完了");
 
         emulator.addListener("emulator-loaded", () => {
           setStatus("EMULATOR_LOADED");
@@ -166,7 +183,7 @@
 
         emulator.addListener("emulator-ready", () => {
           setStatus("EMULATOR_READY");
-          missionLog("EVENT", "emulator-ready 発火！画面出力中...");
+          missionLog("EVENT", "emulator-ready 発火！");
         });
 
         emulator.addListener("download-progress", (e) => {
@@ -185,21 +202,18 @@
       }
     }
 
-    document.getElementById("btnFreeDos").addEventListener("click", () => {
-      bootImage("FREEDOS", ASSETS.freedos);
+    document.getElementById("btnStartCustom").addEventListener("click", () => {
+      const url = document.getElementById("imgUrl").value.trim();
+      bootVm("CUSTOM_IMG", url);
     });
 
-    document.getElementById("btnWin101").addEventListener("click", () => {
-      bootImage("WIN101", ASSETS.win101);
-    });
-
-    document.getElementById("btnKolibri").addEventListener("click", () => {
-      bootImage("KOLIBRI", ASSETS.kolibri);
+    document.getElementById("btnBootNoDisk").addEventListener("click", () => {
+      bootVm("NO_DISK", "");
     });
 
     window.addEventListener("load", () => {
       missionLog("INIT", `ページ読込完了！ typeof V86 = ${typeof V86}`);
-      bootImage("FREEDOS", ASSETS.freedos);
+      bootVm("NO_DISK", "");
     });
   </script>
 </body>
