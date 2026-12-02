@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="v86 GitHub raw BIOS 起動テストページ">
+  <meta name="description" content="v86 raw.githubusercontent.com BIOS 起動テストページ">
   <meta name="theme-color" content="#111111">
-  <meta property="og:title" content="v86 GitHub raw BIOS 起動テスト">
+  <meta property="og:title" content="v86 raw.githubusercontent.com BIOS 起動テスト">
   <meta property="og:image" content="https://kakaomames.github.io/rei/logo.png">
   <link rel="icon" href="https://kakaomames.github.io/rei/logo.png">
-  <title>v86 GitHub raw BIOS 起動テスト</title>
+  <title>v86 raw.githubusercontent.com BIOS 起動テスト</title>
   <style>
     body {
       margin: 0;
@@ -66,12 +66,12 @@
   </style>
 </head>
 <body>
-  <h1>🚀 v86 GitHub raw BIOS 起動テスト</h1>
+  <h1>🚀 v86 raw.githubusercontent.com BIOS 起動テスト</h1>
 
   <div class="toolbar">
     <label>
       イメージ URL (fda/hda):
-      <input id="imgUrl" type="text" value="./images/freedos722.img">
+      <input id="imgUrl" type="text" value="https://raw.githubusercontent.com/copy/images/refs/heads/master/freedos722.img">
     </label>
     <button id="btnStartCustom" type="button">💾 指定イメージで起動</button>
     <button id="btnBootNoDisk" type="button">⚡ ディスクなしで BIOS 起動テスト</button>
@@ -91,8 +91,8 @@
 
     const ASSETS = {
       wasm: "https://cdn.jsdelivr.net/npm/v86@0.5.494/build/v86.wasm",
-      bios: "https://github.com/copy/v86/raw/refs/heads/master/bios/seabios.bin",
-      vgaBios: "https://github.com/copy/v86/raw/refs/heads/master/bios/vgabios.bin",
+      bios: "https://raw.githubusercontent.com/copy/v86/refs/heads/master/bios/seabios.bin",
+      vgaBios: "https://raw.githubusercontent.com/copy/v86/refs/heads/master/bios/vgabios.bin",
     };
 
     function missionLog(tag, msg) {
