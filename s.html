@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="v86 グローバル変数・ロード調査テスト">
+  <meta name="theme-color" content="#111111">
+  <meta property="og:title" content="v86 ロード調査">
+  <meta property="og:image" content="https://kakaomames.github.io/rei/logo.png">
+  <link rel="icon" href="https://kakaomames.github.io/rei/logo.png">
+  <title>v86 ロード調査</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #111111;
+      color: #eeeeee;
+      font-family: monospace;
+    }
+    #log {
+      background: #1a1a1a;
+      border: 1px solid #333333;
+      padding: 10px;
+      max-height: 300px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <h1>🔎 v86 ロード調査ログ</h1>
+  <div id="log"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/v86@latest/build/libv86.js"></script>
+  <script>
+    let prevFound = "";
+
+    function missionLog(tag, msg) {
+      const time = new Date().toISOString().slice(11, 23);
+      const line = `[${time}] [${tag}] ${msg}`;
+      console.log(line);
+      const logEl = document.getElementById("log");
+      if (logEl) {
+        logEl.textContent += line + "\n";
+        logEl.scrollTop = logEl.scrollHeight;
+      }
+    }
+
+    window.addEventListener("load", () => {
+      missionLog("INIT", "調査開始！");
+      const keys = Object.keys(window).filter((k) => /v86/i.test(k));
+      const foundSummary = JSON.stringify(keys);
+
+      if (foundSummary !== prevFound) {
+        missionLog("STATE_CHANGE", `window の v86 関連キー: ${prevFound || "(none)"} -> ${foundSummary}`);
+        prevFound = foundSummary;
+      }
+
+      missionLog("CHECK", `typeof V86Starter = ${typeof window.V86Starter}`);
+      missionLog("CHECK", `typeof V86 = ${typeof window.V86}`);
+    });
+  </script>
+</body>
+</html>
