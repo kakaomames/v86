@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="v86 raw.githubusercontent.com BIOS 起動テストページ">
+  <meta name="description" content="v86 Win98SE GitHub Releases 起動テストページ">
   <meta name="theme-color" content="#111111">
-  <meta property="og:title" content="v86 raw.githubusercontent.com BIOS 起動テスト">
+  <meta property="og:title" content="v86 Win98SE リリース起動テスト">
   <meta property="og:image" content="https://kakaomames.github.io/rei/logo.png">
   <link rel="icon" href="https://kakaomames.github.io/rei/logo.png">
-  <title>v86 raw.githubusercontent.com BIOS 起動テスト</title>
+  <title>v86 Win98SE リリース起動テスト</title>
   <style>
     body {
       margin: 0;
@@ -17,20 +17,27 @@
       color: #eeeeee;
       font-family: monospace;
     }
-    .toolbar {
+    .panel {
+      margin-bottom: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .row {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
-      margin-bottom: 12px;
       align-items: center;
     }
-    input[type="text"] {
+    input[type="text"], input[type="number"] {
       background: #222222;
       color: #ffffff;
       border: 1px solid #555555;
       padding: 6px 8px;
       font-family: monospace;
-      min-width: 280px;
+    }
+    input[type="text"] {
+      min-width: 360px;
     }
     button {
       background: #252525;
@@ -66,15 +73,28 @@
   </style>
 </head>
 <body>
-  <h1>🚀 v86 raw.githubusercontent.com BIOS 起動テスト</h1>
+  <h1>🚀 v86 Win98SE リリース起動テスト</h1>
 
-  <div class="toolbar">
-    <label>
-      イメージ URL (fda/hda):
-      <input id="imgUrl" type="text" value="https://raw.githubusercontent.com/copy/images/refs/heads/master/freedos722.img">
-    </label>
-    <button id="btnStartCustom" type="button">💾 指定イメージで起動</button>
-    <button id="btnBootNoDisk" type="button">⚡ ディスクなしで BIOS 起動テスト</button>
+  <div class="panel">
+    <div class="row">
+      <label>
+        IMG (fda/hda):
+        <input id="imgUrl" type="text" value="https://github.com/kakaomames/v86/releases/download/isoimagefile/ja_win98_se_oem.img">
+      </label>
+      <label>
+        CDROM (.iso):
+        <input id="cdromUrl" type="text" value="https://github.com/kakaomames/v86/releases/download/isoimagefile/ja_win98_se_oem.iso">
+      </label>
+    </div>
+    <div class="row">
+      <label>
+        RAM (MB):
+        <input id="ramMb" type="number" value="128" min="32" max="512" step="16" style="width: 76px;">
+      </label>
+      <button id="btnStartImg" type="button">💾 IMG 起動テスト</button>
+      <button id="btnStartIso" type="button">💿 ISO (CDROM) 起動テスト</button>
+      <button id="btnProbe" type="button">🔍 ヘッダー＆疎通確認</button>
+    </div>
   </div>
 
   <div id="screen_container">
@@ -122,99 +142,81 @@
     });
 
     async function probeUrl(label, url) {
+      if (!url) return;
       try {
         const res = await fetch(url, { redirect: "follow" });
-        missionLog("PROBE", `${label}: HTTP ${res.status} ok=${res.ok} url=${res.url}`);
-        return res.ok;
+        const len = res.headers.get("content-length") || "unknown";
+        missionLog("PROBE", `${label}: HTTP ${res.status} ok=${res.ok} len=${len} url=${res.url}`);
       } catch (err) {
         missionLog("PROBE_ERR", `${label}: ${err} (${url})`);
-        return false;
       }
     }
 
-    async function bootVm(label, imageUrl) {
+    async function runProbe() {
+      const img = document.getElementById("imgUrl").value.trim();
+      const cdrom = document.getElementById("cdromUrl").value.trim();
+      setStatus("PROBING_RELEASES");
+      await Promise.all([
+        probeUrl("wasm", ASSETS.wasm),
+        probeUrl("bios", ASSETS.bios),
+        probeUrl("vga_bios", ASSETS.vgaBios),
+        probeUrl("img", img),
+        probeUrl("cdrom", cdrom),
+      ]);
+      setStatus("PROBE_DONE");
+    }
+
+    function bootWithConfig(modeLabel, extraOpts) {
       if (typeof V86 === "undefined") {
         setStatus("ERROR_NO_V86");
-        missionLog("ERROR", "V86 が定義されていません。");
+        missionLog("ERROR", "V86 が見つかりませんでした。");
         return;
       }
 
       if (emulator && typeof emulator.stop === "function") {
-        emulator.stop();
-        missionLog("INFO", "前の仮想マシンを停止しました。");
+        try {
+          emulator.stop();
+          missionLog("INFO", "既存のエミュレータを停止しました。");
+        } catch (err) {
+          missionLog("WARN", `stop 警告: ${err}`);
+        }
       }
 
-      setStatus(`PROBING_${label}`);
-      const probes = [
-        probeUrl("wasm", ASSETS.wasm),
-        probeUrl("bios", ASSETS.bios),
-        probeUrl("vga_bios", ASSETS.vgaBios),
-      ];
-      if (imageUrl) {
-        probes.push(probeUrl("image", imageUrl));
-      }
-      await Promise.all(probes);
+      const ramMb = Number(document.getElementById("ramMb").value) || 128;
+      setStatus(`STARTING_${modeLabel}`);
+      missionLog("BOOT", `${modeLabel} 起動開始 (RAM=${ramMb}MB)`);
 
-      setStatus(`BOOTING_${label}`);
-      missionLog("BOOT", `${label} の起動処理を開始: image=${imageUrl || "(none)"}`);
+      const opts = Object.assign({
+        wasm_path: ASSETS.wasm,
+        memory_size: ramMb * 1024 * 1024,
+        vga_memory_size: 4 * 1024 * 1024,
+        screen_container: document.getElementById("screen_container"),
+        bios: { url: ASSETS.bios },
+        vga_bios: { url: ASSETS.vgaBios },
+        autostart: true,
+      }, extraOpts);
 
       try {
-        const opts = {
-          wasm_path: ASSETS.wasm,
-          memory_size: 64 * 1024 * 1024,
-          vga_memory_size: 4 * 1024 * 1024,
-          screen_container: document.getElementById("screen_container"),
-          bios: { url: ASSETS.bios },
-          vga_bios: { url: ASSETS.vgaBios },
-          autostart: true,
-        };
-
-        if (imageUrl) {
-          opts.fda = { url: imageUrl };
-        }
-
         emulator = new V86(opts);
-        missionLog("INFO", "new V86(opts) 呼び出し完了");
-
-        emulator.addListener("emulator-loaded", () => {
-          setStatus("EMULATOR_LOADED");
-          missionLog("EVENT", "emulator-loaded 発火！");
-        });
-
-        emulator.addListener("emulator-ready", () => {
-          setStatus("EMULATOR_READY");
-          missionLog("EVENT", "emulator-ready 発火！");
-        });
-
-        emulator.addListener("download-progress", (e) => {
-          if (e && e.file_name) {
-            missionLog("DL", `${e.file_name}: ${e.loaded || 0} / ${e.total || "?"}`);
-          }
-        });
-
-        emulator.addListener("download-error", (e) => {
-          setStatus("DOWNLOAD_ERROR");
-          missionLog("DL_ERROR", JSON.stringify(e));
-        });
+        setStatus("CONSTRUCTED");
+        missionLog("INFO", "new V86 呼び出し完了！画面とログを確認しよう！");
       } catch (err) {
         setStatus("CTOR_ERROR");
         missionLog("ERROR", err && err.stack ? err.stack : String(err));
       }
     }
 
-    document.getElementById("btnStartCustom").addEventListener("click", () => {
-      const url = document.getElementById("imgUrl").value.trim();
-      bootVm("CUSTOM_IMG", url);
+    document.getElementById("btnProbe").addEventListener("click", runProbe);
+    document.getElementById("btnStartImg").addEventListener("click", () => {
+      const img = document.getElementById("imgUrl").value.trim();
+      bootWithConfig("IMG", { fda: { url: img } });
+    });
+    document.getElementById("btnStartIso").addEventListener("click", () => {
+      const cdrom = document.getElementById("cdromUrl").value.trim();
+      bootWithConfig("ISO", { cdrom: { url: cdrom } });
     });
 
-    document.getElementById("btnBootNoDisk").addEventListener("click", () => {
-      bootVm("NO_DISK", "");
-    });
-
-    window.addEventListener("load", () => {
-      missionLog("INIT", `ページ読込完了！ typeof V86 = ${typeof V86}`);
-      bootVm("NO_DISK", "");
-    });
+    missionLog("INIT", `準備完了！ typeof V86 = ${typeof V86}`);
   </script>
 </body>
 </html>
